@@ -11,7 +11,7 @@ or at ``caller_max_question_s`` of audio. Raw audio is never stored or logged.
 import asyncio
 import contextlib
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from pipecat.frames.frames import (
@@ -41,6 +41,7 @@ Screener = Callable[[str, str | None], Awaitable[ScreenResult]]
 STT_CONNECT_WAIT_S = 5.0
 SETTLE_S = 0.3  # after release, once the finals cover the audio, how long to wait for a straggler
 COVER_SLACK_MS = 400  # finals ending this close to the end of the audio count as covering it
+STOP_WAIT_S = 5.0  # bounded wait for the Pipecat runner to finish after a cancel
 
 
 def final_end_ms(frame: TranscriptionFrame) -> int | None:
@@ -90,7 +91,7 @@ async def listen(
     settings: Settings | None = None,
     classifier: Classifier | None = None,
     screener: Screener | None = None,
-) -> AsyncIterator[CallerEvent]:
+) -> AsyncGenerator[CallerEvent, None]:
     """Yield ``Interim`` while the listener talks and a ``CallerQuestion`` per utterance.
     ``audio`` is PCM16 mono at ``caller_sample_rate``."""
     settings = settings or get_settings()
@@ -218,9 +219,16 @@ async def listen(
             except asyncio.CancelledError:
                 with contextlib.suppress(BaseException):
                     await asyncio.wait_for(worker.cancel(), 5)
-                running.cancel()
+                await _stop(running)
                 raise
             except Exception:
                 await worker.cancel()
-                running.cancel()
+                await _stop(running)
             s.set(**stats)
+
+
+async def _stop(running: "asyncio.Task[Any]") -> None:
+    """Cancel the Pipecat runner and wait (bounded) for its cleanup, so no pipeline task outlives
+    ``listen()`` (task 10.1). ``asyncio.wait`` neither raises nor re-cancels on timeout."""
+    running.cancel()
+    await asyncio.wait({running}, timeout=STOP_WAIT_S)

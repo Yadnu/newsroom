@@ -16,7 +16,7 @@ Voice input. Streams listener audio to text and classifies intent.
 ## Contract
 
 - `async def listen(audio: AsyncIterator[bytes], context: CallerContext, *, stt=None, settings=None, classifier=None)
-  -> AsyncIterator[CallerEvent]` (`pipeline.py`): PCM16 mono at `caller_sample_rate` (16 kHz) through a Pipecat STT
+  -> AsyncGenerator[CallerEvent, None]` (`pipeline.py`): PCM16 mono at `caller_sample_rate` (16 kHz) through a Pipecat STT
   pipeline. Yields `Interim(text)` while the listener talks and a `CallerQuestion` per utterance.
 - An utterance ends after `caller_utterance_gap_ms` (800) with no new final transcript, when the audio ends
   (push-to-talk released: 0.3 s settle once the finals cover the audio sent, judged by the STT's segment timing
@@ -43,6 +43,8 @@ Voice input. Streams listener audio to text and classifies intent.
   one-at-a-time rule ("one question at a time" `caller_error` while busy); `CallIn(default_story=)` is the current
   story when no line is playing (telecasts); `question_event(q, titles)` builds `caller_question`. A push-to-talk
   that yields no question ends with `caller_error{"did not catch a question"}`.
+- `CallIn(listener=)` takes an async generator function (`aclose()` is called on it). `CallIn.close()` returns only
+  after the listener's cleanup ran, even when the question task was cancelled mid-answer (task 10.1).
 - CLI `newsroom ask --briefing <id> --wav q.wav [--realtime]`.
 
 ## Invariants
@@ -64,6 +66,9 @@ before Deepgram's socket opened lost the first word (now held by `stt_ready`). A
 Task 5.2: questions carry the Standards Desk screen; `listen.py` renamed `pipeline.py` (the module name shadowed the
 `listen` function). A third live fix: settling 0.3 s after the first final cut transcripts when audio arrived faster
 than real time ("What did..." became "What"), so the settle now waits until the finals cover the audio.
+Task 10.1: `CallIn._run` holds the listener in `contextlib.aclosing`. Before, a cancel during `send`/`on_question`
+left `listen()` suspended, its Pipecat shutdown ran at event-loop close and raced the runner's tasks: the push-to-talk
+route test hung ~1 in 5. `listen()` now also waits (`STOP_WAIT_S` 5) for the runner after cancelling it. 0/50 hangs.
 
 ## Open questions
 
@@ -77,3 +82,4 @@ than real time ("What did..." became "What"), so the settle now waits until the 
 - 2026-11-19: questions screened by the Standards Desk; settle waits for finals to cover the audio (task 5.2).
 - 2026-11-19: `CallIn` hands questions to the Producer for an on-air answer (task 5.3).
 - 2026-11-27: typed questions (`question_from_text`, `CallIn.ask`); "did not catch a question" error (task 9.6).
+- 2026-11-29: listener closed with `aclosing`, runner awaited after cancel; flaky teardown hang fixed (task 10.1).

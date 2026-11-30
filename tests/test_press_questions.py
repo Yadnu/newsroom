@@ -1,7 +1,8 @@
 """Questions during a telecast (task 9.6): typed and spoken, answered, voiced, declined."""
 
+import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -312,7 +313,7 @@ async def test_push_to_talk_with_no_words_says_so() -> None:
 
     async def silent(
         audio: AsyncIterator[bytes], ctx: CallerContext, **kw: Any
-    ) -> AsyncIterator[Any]:
+    ) -> AsyncGenerator[Any, None]:
         async for _ in audio:
             pass
         return
@@ -324,3 +325,32 @@ async def test_push_to_talk_with_no_words_says_so() -> None:
     await callin.end()
     await callin.wait(2)
     assert sent == [{"type": "caller_error", "message": "did not catch a question"}]
+
+
+async def test_close_mid_answer_closes_the_listener() -> None:
+    """Task 10.1: closing while ``on_question`` runs (outside the generator) must still run the
+    listener's cleanup before ``close()`` returns, not leave it for the event loop's shutdown."""
+    sent: list[dict[str, Any]] = []
+    cleaned: list[str] = []
+    answering = asyncio.Event()
+
+    async def one_question(
+        audio: AsyncIterator[bytes], ctx: CallerContext, **kw: Any
+    ) -> AsyncGenerator[Any, None]:
+        try:
+            yield CallerQuestion("nova ship", "follow_up", STORY, "When does nova ship?", OK)
+            async for _ in audio:
+                pass
+        finally:
+            cleaned.append("listener")
+
+    async def slow_answer(q: CallerQuestion) -> None:
+        answering.set()
+        await asyncio.sleep(60)
+
+    callin = await _callin(sent, listener=one_question, on_question=slow_answer)
+    await callin.start(16000)
+    await asyncio.wait_for(answering.wait(), 2)
+    await callin.close()
+    assert cleaned == ["listener"]
+    assert not callin.busy
