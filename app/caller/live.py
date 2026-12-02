@@ -11,7 +11,7 @@ stored.
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
@@ -26,7 +26,7 @@ from app.standards_desk import ClearedScript
 QUEUE_CHUNKS = 400  # ~12 s of 30 ms chunks buffered before frames are dropped
 
 Send = Callable[[dict[str, Any]], Awaitable[None]]
-Listener = Callable[..., AsyncIterator[Any]]
+Listener = Callable[..., AsyncGenerator[Any, None]]
 Asker = Callable[[str, CallerContext], Awaitable[CallerQuestion]]
 OnQuestion = Callable[[CallerQuestion], Awaitable[None]]
 
@@ -172,14 +172,20 @@ class CallIn:
         titles = {s.id: s.title for s in context.stories}
         asked = 0
         try:
-            async for event in self.listener(chunks(), context, settings=self.settings):
-                if isinstance(event, Interim):
-                    await self.send({"type": "caller_interim", "text": event.text})
-                elif isinstance(event, CallerQuestion):
-                    asked += 1
-                    await self.send(question_event(event, titles))
-                    if self.on_question is not None:
-                        await self.on_question(event)
+            # aclosing: ``async for`` alone leaves the generator suspended when this task is
+            # cancelled outside it (in send / on_question), so its finally (Pipecat shutdown)
+            # would only run at loop close, racing the runner's own tasks (task 10.1).
+            async with contextlib.aclosing(
+                self.listener(chunks(), context, settings=self.settings)
+            ) as events:
+                async for event in events:
+                    if isinstance(event, Interim):
+                        await self.send({"type": "caller_interim", "text": event.text})
+                    elif isinstance(event, CallerQuestion):
+                        asked += 1
+                        await self.send(question_event(event, titles))
+                        if self.on_question is not None:
+                            await self.on_question(event)
             if not asked:  # released without a word heard: say so, or the client waits forever
                 await self.send({"type": "caller_error", "message": "did not catch a question"})
         except CallerConfigError as e:

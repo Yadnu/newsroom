@@ -1,14 +1,14 @@
 # STATE
 
-Last updated: 2026-11-27 by: Claude Code
+Last updated: 2026-11-29 by: Claude Code
 
 ## Current phase
 
-Phases 0 to 9 are complete (9: Press follow-ups).
+Phase 10: hardening. Phases 0 to 9 are complete.
 
 ## Active task
 
-None. Phase 9 is done; the next phase is not planned yet.
+10.2 rate limit telecast questions per reader.
 
 ## Tasks
 
@@ -75,6 +75,12 @@ None. Phase 9 is done; the next phase is not planned yet.
 - [x] 9.5 categories (feed tags, filter, category bar)
 - [x] 9.6 spoken and typed questions during a telecast
 
+### Phase 10: hardening (plan approved 2026-11-29)
+- [x] 10.1 fix the flaky push-to-talk route test teardown (caller)
+- [ ] 10.2 rate limit telecast questions per reader (press, web)
+- [ ] 10.3 worker survives dropped Redis connections (retry config, compose `worker` service)
+- [ ] 10.4 backfill categories for older sources by single-category outlet (reporter)
+
 ## Open questions (defaults in use until answered)
 
 - Topic scope for v1. Default: AI and tech news.
@@ -101,6 +107,6 @@ None. Phase 9 is done; the next phase is not planned yet.
 ## Handoff
 
 - Who worked last: Claude Code
-- Done: 9.6. WS `/press/telecasts/{id}/questions` takes typed (`ask`) and push-to-talk questions (decision 0031): Caller classify + screen, Producer `answer_question` (judged, cleared), answer voiced to `media/answers/` and played by the new `AskBar`, which pauses and resumes the show. Live on telecast `51f0e01e`: a follow-up answered in 11.9 s, weather and injection declined; checked in headless Chrome (typed only; the mic path is unit tested). Branch `phase9/questions` off main (9.5 merged in #43).
-- Open: no per-reader rate limit on questions beyond one at a time per socket. `test_anchor_routes.py::test_push_to_talk_gives_interim_then_classified_question` hangs about 1 run in 5 at TestClient teardown (asyncio cancelling leftover tasks); also on main before 9.6. Older stories without a category show under All only. `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live. Upstash Redis drops idle connections and ARQ then exits; run the worker under a restart loop or supervisor.
-- Next: plan the next phase (none is queued).
+- Done: 10.1. The push-to-talk route test hang (3/15 before) was `listen()` left suspended when `CallIn._run` was cancelled outside the generator; its Pipecat shutdown then ran at loop close and raced the runner. Fix: `contextlib.aclosing` in `CallIn._run`, and `listen()` awaits the runner after cancelling it. 0/50 hangs; regression test `test_close_mid_answer_closes_the_listener`. Branch `phase10/teardown` off main.
+- Open: TestClient still leaves some Pipecat tasks mid-cleanup at loop close (it cancels the app on exit, uvicorn does not); they finish when cancelled. No per-reader rate limit on questions beyond one at a time per socket (10.2). Older stories without a category show under All only (10.4). `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live. Upstash Redis drops idle connections and ARQ then exits; run the worker under a restart loop or supervisor.
+- Next: 10.2 (plan in the Phase 10 list above: per-minute and per-telecast caps, `caller_error` `rate_limited`, decision 0032).
