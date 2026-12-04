@@ -6,7 +6,7 @@ phase: 4
 code: web/
 depends_on: [anchor, archive, press]
 feeds: []
-decisions: [0026, 0027, 0028, 0030, 0031]
+decisions: [0026, 0027, 0028, 0030, 0031, 0032]
 ---
 
 # web
@@ -63,7 +63,8 @@ Next.js app: the Press feed, the Player, and the Archive dashboard.
   `publicWsUrl()`, passed by the watch page), streams the mic like the Player, and plays the answer's audio (or holds
   unvoiced captions for reading time); `src/broadcast/questions.ts` `askReducer` is the state. The show pauses while
   a question is busy and resumes if it was playing; no auto-advance meanwhile. Answer labelled fact-checked or
-  "Not confirmed", current line highlighted, "Skip answer and resume".
+  "Not confirmed", current line highlighted, "Skip answer and resume". Over the per-reader caps (task 10.2) the
+  server's `caller_error` `rate_limited` message is shown and the mic closes when the state drops to idle.
 - Archive dashboard (task 3.3): `/archive` briefing list (verdict counts, wall time, tokens, cost);
   `/briefings/[id]?line=<line_id>` script with per-line verdict dots, the selected line's claim trace (verdicts,
   cited source links, evidence passages, earlier verdicts), stage table, and the briefing's rejections;
@@ -111,3 +112,4 @@ automated (no browser in the agent environment).
 - 2026-11-23: MP3 telecasts: the clock skips the encoder delay (`audioLead`) (task 9.4).
 - 2026-11-26: category bar, `?category=` filter, category tag on cards (task 9.5).
 - 2026-11-27: ask bar on the telecast player: typed and push-to-talk questions, voiced answers (task 9.6).
+- 2026-12-03: rate-limited questions show the server's retry message; the mic closes on any drop to idle (task 10.2).

@@ -120,6 +120,14 @@ export function useTelecastQuestions(telecastId: string, wsBase: string, muted: 
     }
   }, [send, closeMic]);
 
+  // Back to idle while the mic is open: the server stopped listening (rate limited, error, closed).
+  useEffect(() => {
+    if (state.status === "idle" && micRef.current) {
+      talking.current = false;
+      closeMic();
+    }
+  }, [state.status, closeMic]);
+
   const stopTalk = useCallback(() => {
     if (!talking.current) return;
     talking.current = false;

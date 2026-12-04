@@ -12,11 +12,13 @@ from fastapi.testclient import TestClient
 
 import app.caller.live as live
 import app.press.questions as questions
+import app.press.routes as press_routes
 from app.anchor import AnchorConfigError, LineTiming, SpeakReport
 from app.caller.ask import MAX_TYPED_CHARS, clean_typed, question_from_text
 from app.caller.live import CallIn
 from app.caller.types import CallerContext, CallerQuestion, Intent, Interim, StoryRef
 from app.main import app
+from app.press.limits import MINUTE_S, TELECAST_WINDOW_S, QuestionLimiter, retry_after_s
 from app.press.telecast import TelecastNotFoundError
 from app.producer.answer import AnswerResult
 from app.standards_desk import ClearedLine, ClearedScript
@@ -222,7 +224,7 @@ async def test_a_crashed_answer_reports_failed() -> None:
 
 @pytest.fixture
 def ws_wired(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    state: dict[str, Any] = {"asked": []}
+    state: dict[str, Any] = {"asked": [], "limiter": QuestionLimiter(0, 0)}
 
     async def fake_script(telecast_id: UUID) -> tuple[ClearedScript, UUID]:
         if state.get("missing"):
@@ -249,6 +251,7 @@ def ws_wired(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(questions, "voice_answer", fake_voice)
     monkeypatch.setattr(live, "question_from_text", fake_ask)
     monkeypatch.setattr(live, "context_for", fake_context)
+    monkeypatch.setattr(press_routes, "question_limiter", lambda: state["limiter"])
     return state
 
 
@@ -354,3 +357,102 @@ async def test_close_mid_answer_closes_the_listener() -> None:
     await callin.close()
     assert cleaned == ["listener"]
     assert not callin.busy
+
+
+# ---- per-reader caps (task 10.2) ----------------------------------------------------------------
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_limiter_caps_questions_per_minute_across_telecasts() -> None:
+    clock = FakeClock()
+    lim = QuestionLimiter(2, 0, clock=clock)
+    a, b = uuid4(), uuid4()
+    assert lim.take("r1", a) is None
+    clock.now += 10
+    assert lim.take("r1", b) is None
+    clock.now += 5
+    assert lim.take("r1", a) == pytest.approx(MINUTE_S - 15)  # the first one ages out at t+60
+    assert lim.take("r2", a) is None  # another reader is not affected
+    clock.now += MINUTE_S - 15
+    assert lim.take("r1", a) is None
+    assert lim.take("r1", a) == pytest.approx(10)  # refusals are not recorded
+
+
+def test_limiter_caps_questions_per_telecast_over_the_long_window() -> None:
+    clock = FakeClock()
+    lim = QuestionLimiter(0, 3, clock=clock)
+    t, other = uuid4(), uuid4()
+    for _ in range(3):
+        assert lim.take("r1", t) is None
+        clock.now += MINUTE_S
+    wait = lim.take("r1", t)
+    assert wait == pytest.approx(TELECAST_WINDOW_S - 3 * MINUTE_S)
+    assert lim.take("r1", other) is None  # a different telecast has its own budget
+    clock.now += wait or 0
+    assert lim.take("r1", t) is None
+
+
+def test_limiter_forgets_idle_readers() -> None:
+    clock = FakeClock()
+    lim = QuestionLimiter(1, 1, clock=clock)
+    for i in range(300):
+        lim.take(f"r{i}", uuid4())
+    clock.now += TELECAST_WINDOW_S + 1
+    for _ in range(300):
+        lim.take("late", uuid4())
+    assert set(lim._minute) == {"late"}
+    assert all(k[0] == "late" for k in lim._telecast)
+
+
+def test_retry_after_rounds_up_to_whole_seconds() -> None:
+    assert retry_after_s(0.2) == 1
+    assert retry_after_s(41.01) == 42
+
+
+def test_over_the_cap_a_typed_question_is_refused_and_not_heard(ws_wired: dict[str, Any]) -> None:
+    ws_wired["limiter"] = QuestionLimiter(1, 0)
+    with TestClient(app).websocket_connect(f"/press/telecasts/{uuid4()}/questions") as ws:
+        ws.send_text(json.dumps({"type": "ask", "text": "   "}))  # empty: not counted
+        ws.send_text(json.dumps({"type": "ask", "text": "When does Nova ship?"}))
+        _events_until(ws, {"answering"})
+        ws.send_text(json.dumps({"type": "ask", "text": "And who makes it?"}))
+        e = json.loads(ws.receive_text())
+    assert e["type"] == "caller_error" and e["code"] == "rate_limited"
+    assert 1 <= e["retry_after_s"] <= 60 and str(e["retry_after_s"]) in e["message"]
+    assert ws_wired["asked"] == [("When does Nova ship?", STORY)]
+
+
+def test_the_cap_holds_across_sockets_and_for_the_mic(
+    ws_wired: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heard: list[int] = []
+
+    async def fake_listen(
+        audio: AsyncIterator[bytes], context: CallerContext, **kw: Any
+    ) -> AsyncIterator[Any]:
+        heard.append(1)
+        async for _ in audio:
+            pass
+        yield question()
+
+    monkeypatch.setattr(live, "listen", fake_listen)
+    ws_wired["limiter"] = QuestionLimiter(0, 1)
+    telecast = uuid4()
+    client = TestClient(app)
+    with client.websocket_connect(f"/press/telecasts/{telecast}/questions") as ws:
+        ws.send_text(json.dumps({"type": "ask", "text": "When does Nova ship?"}))
+        _events_until(ws, {"answering"})
+    with client.websocket_connect(f"/press/telecasts/{telecast}/questions") as ws:  # reconnected
+        ws.send_text(json.dumps({"type": "mic_start", "sample_rate": 16000}))
+        ws.send_bytes(b"\x00\x00" * 160)  # ignored: the mic never opened
+        ws.send_text(json.dumps({"type": "mic_end"}))
+        e = json.loads(ws.receive_text())
+    assert e["code"] == "rate_limited"
+    assert heard == []

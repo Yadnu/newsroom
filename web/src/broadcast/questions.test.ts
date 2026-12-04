@@ -76,6 +76,12 @@ test("errors and a dropped socket end the question", () => {
     ...IDLE,
     note: "speech-to-text is not configured",
   });
+  const limited = run(
+    { type: "listening" },
+    { type: "caller_error", code: "rate_limited", retry_after_s: 42, message: "Too many questions for now. Try again in 42 s." },
+  );
+  expect(limited).toEqual({ ...IDLE, note: "Too many questions for now. Try again in 42 s." });
+  expect(isBusy(limited)).toBe(false);
   expect(run({ type: "listening" }, { type: "closed" }).note).toMatch(/Lost the connection/);
   expect(run({ type: "closed" })).toBe(IDLE);
 });
