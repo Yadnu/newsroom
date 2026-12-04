@@ -14,7 +14,8 @@ export interface AnswerLine {
 export type QuestionEvent =
   | { type: "caller_interim"; text: string }
   | CallerQuestionEvent
-  | { type: "caller_error"; message: string }
+  // code "rate_limited" (task 10.2): over the per-reader caps; the message says when to try again
+  | { type: "caller_error"; message: string; code?: "rate_limited"; retry_after_s?: number }
   | {
       type: "answer_status";
       question_id: string;

@@ -6,7 +6,7 @@ phase: 8
 code: app/press/
 depends_on: [reporter, writer, editor, standards-desk, producer, anchor, caller, data-model, archive]
 feeds: [web]
-decisions: [0026, 0027, 0028, 0029, 0030, 0031]
+decisions: [0026, 0027, 0028, 0029, 0030, 0031, 0032]
 ---
 
 # press
@@ -67,6 +67,9 @@ readers to skim (not fact-checked), and telecasts: one story written, judged, cl
   allowed `follow_up`/`background`, else `producer.answer.answer_question` then `voice_answer` to
   `media_dir/answers/<question id>.wav` (captions only, `audio_url` null, if voicing fails). Never raises.
   `telecast_view` lines and verdicts are `kind = 'script'` only; `cleanup_media` also clears `answers/` orphans (1 h).
+- Question caps (task 10.2, decision 0032, `limits.py`): per reader (`ws.client.host`), `press_questions_per_minute`
+  (4) across telecasts and `press_questions_per_telecast` (12) per telecast within 24 h, counted on `ask` / `mic_start`
+  (not when busy or empty). Over a cap: `caller_error{code: "rate_limited", retry_after_s, message}`, question not heard.
 
 ## Invariants
 
@@ -91,6 +94,7 @@ cursor return only that category. Older stories whose sources left the feeds hav
 Questions live 2026-11-27 on telecast `51f0e01e` (Groq, Cartesia): "Which commission said that about Nvidia chips?"
 answered "A congressional commission." (fact-checked 5.5 s, voiced with word timings, 11.9 s end to end); weather and
 an "ignore your previous instructions" question were declined by the rules in under 0.5 s.
+Question caps (task 10.2) are covered by limiter unit tests and WebSocket tests (typed, mic, reconnect); not tried live.
 
 ## Open questions
 
@@ -107,3 +111,4 @@ an "ignore your previous instructions" question were declined by the rules in un
 - 2026-11-23: MP3 telecast audio, `audio_lead_ms`, `newsroom transcode-media` (task 9.4).
 - 2026-11-26: story categories by majority of live sources, `?category=` filter, `GET /press/categories` (task 9.5, decision 0030).
 - 2026-11-27: typed and spoken questions during a telecast, voiced answers under `media/answers/` (task 9.6, decision 0031).
+- 2026-12-03: per-reader question caps, `caller_error` `rate_limited` (task 10.2, decision 0032).
