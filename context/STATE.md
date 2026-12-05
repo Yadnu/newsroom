@@ -1,6 +1,6 @@
 # STATE
 
-Last updated: 2026-12-03 by: Claude Code
+Last updated: 2026-12-04 by: Claude Code
 
 ## Current phase
 
@@ -8,7 +8,7 @@ Phase 10: hardening. Phases 0 to 9 are complete.
 
 ## Active task
 
-10.3 worker survives dropped Redis connections.
+10.4 backfill categories for older sources by single-category outlet.
 
 ## Tasks
 
@@ -78,7 +78,7 @@ Phase 10: hardening. Phases 0 to 9 are complete.
 ### Phase 10: hardening (plan approved 2026-11-29)
 - [x] 10.1 fix the flaky push-to-talk route test teardown (caller)
 - [x] 10.2 rate limit telecast questions per reader (press, web)
-- [ ] 10.3 worker survives dropped Redis connections (retry config, compose `worker` service)
+- [x] 10.3 worker survives dropped Redis connections (retry config, compose `worker` service)
 - [ ] 10.4 backfill categories for older sources by single-category outlet (reporter)
 
 ## Open questions (defaults in use until answered)
@@ -107,6 +107,6 @@ Phase 10: hardening. Phases 0 to 9 are complete.
 ## Handoff
 
 - Who worked last: Claude Code
-- Done: 10.2. `app/press/limits.py` `QuestionLimiter` caps telecast questions per client address: 4/min across telecasts, 12 per telecast in 24 h (settings, 0 = off), counted on `ask`/`mic_start`; over a cap the socket sends `caller_error{code: rate_limited, retry_after_s}` and nothing is heard. Web shows the message and closes the mic. Decision 0032 (in-memory, one API process). Branch `phase10/rate-limit` off main.
-- Open: TestClient still leaves some Pipecat tasks mid-cleanup at loop close (it cancels the app on exit, uvicorn does not); they finish when cancelled. Question caps are per API process and untried live. Older stories without a category show under All only (10.4). `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live. Upstash Redis drops idle connections and ARQ then exits; run the worker under a restart loop or supervisor.
-- Next: 10.3 (ARQ retry config for dropped Redis connections, compose `worker` service with restart).
+- Done: 10.3. `app/worker.py` `worker_redis_settings()`: redis-py `Retry` (5 tries, 0.5 to 8 s) reconnects and repeats a command after a dropped connection; startup waits ~1 min for Redis. The API pool stays fail-fast. `Dockerfile` + `docker/worker-entrypoint.sh` (localhost URLs -> host.docker.internal) + compose `worker` service (`--profile worker`, `restart: unless-stopped`, `.env`, host `var/`). Decision 0033. Verified live against Upstash + Neon, and a SIGTERM was restarted by Docker. Branch `phase10/worker-redis` off main.
+- Open: a worker run on the host (`uv run arq`) retries but has no supervisor. TestClient still leaves some Pipecat tasks mid-cleanup at loop close. Question caps are per API process and untried live. Older stories without a category show under All only (10.4). `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live.
+- Next: 10.4 (backfill categories for older sources by single-category outlet, reporter).

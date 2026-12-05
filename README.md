@@ -156,7 +156,9 @@ Other commands: `newsroom ask --briefing <id> --wav q.wav` (transcribe and class
 1. Start Postgres (`docker compose up -d db redis`) and migrate (`uv run alembic upgrade head`).
 2. Fill the feed: `uv run python -m app.reporter` (fetch, embed, cluster) then `uv run newsroom summarize`, or run
    the worker, which does both every 15 minutes and rechecks sources for retractions every 6 hours:
-   `uv run arq app.worker.WorkerSettings` (needs Redis).
+   `uv run arq app.worker.WorkerSettings` (needs Redis). It reconnects after a dropped Redis connection (Upstash
+   closes idle ones); for restarts after longer outages run it under Docker instead:
+   `docker compose --profile worker up -d` (same `.env`, `restart: unless-stopped`, writes audio to the host's `var/`).
 3. Start the API: `uv run fastapi dev app/main.py` (port 8000). Telecasts run inside it and write audio to
    `var/media/`, served at `/media`.
 4. Start the web app: `cd web && npm ci && npm run dev` (port 3000). It reaches the API through its own `/api` and

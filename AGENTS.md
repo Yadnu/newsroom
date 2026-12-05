@@ -45,7 +45,7 @@ feedparser (RSS), Langfuse (LLM traces), Next.js (web player), uv (Python packag
 ## Commands
 
 - `uv sync` install, `uv run fastapi dev app/main.py` run API
-- `docker compose up -d db redis` start infra
+- `docker compose up -d db redis` start infra; `docker compose --profile worker up -d` the ARQ worker, supervised (task 10.3)
 - `uv run alembic upgrade head` migrate
 - `uv run pytest -q` tests, `uv run ruff check . && uv run ruff format --check .` lint, `uv run mypy app` types
 - `uv run python evals/run_evals.py` judge eval; `uv run python evals/run_redteam.py [--live]` red team (offline part gates CI)
