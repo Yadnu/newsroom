@@ -15,6 +15,10 @@ from uuid import UUID
 from arq import cron, func
 from arq.connections import RedisSettings
 from arq.cron import CronJob
+from redis.asyncio.retry import Retry
+from redis.backoff import ExponentialBackoff
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.archive import start_archive, stop_archive
 from app.config import get_settings
@@ -97,6 +101,25 @@ def recheck_hours(every: int) -> set[int]:
     return set(range(0, 24, every)) if every else set()
 
 
+# A dropped socket (Upstash closes idle ones) is reconnected and the command repeated: waits of
+# 0.5, 1, 2, 4, 8 s, about 15 s in all. Longer outages end the process; a supervisor (the compose
+# `worker` service, restart: unless-stopped) starts it again (task 10.3, decision 0033).
+REDIS_RETRIES = 5
+REDIS_BACKOFF = ExponentialBackoff(cap=8, base=0.25)
+
+
+def worker_redis_settings(dsn: str) -> RedisSettings:
+    """The worker's Redis settings. The API's pool (``app.press.queue``) keeps failing fast."""
+    settings = RedisSettings.from_dsn(dsn)
+    settings.conn_timeout = 5
+    settings.conn_retries = 30  # at startup: wait up to about a minute for Redis
+    settings.conn_retry_delay = 2
+    settings.retry = Retry(REDIS_BACKOFF, REDIS_RETRIES)
+    settings.retry_on_error = [RedisConnectionError, RedisTimeoutError]
+    settings.retry_on_timeout = True
+    return settings
+
+
 def cron_jobs() -> list[CronJob]:
     settings = get_settings()
     jobs = [
@@ -126,6 +149,6 @@ class WorkerSettings:
     max_jobs = 4 + get_settings().press_telecast_concurrency
     health_check_interval = WORKER_HEALTH_S  # the API queues telecasts only while this is fresh
     cron_jobs: ClassVar[list[CronJob]] = cron_jobs()
-    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    redis_settings = worker_redis_settings(get_settings().redis_url)
     on_startup = startup
     on_shutdown = shutdown

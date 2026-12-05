@@ -25,5 +25,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # The ARQ worker under a supervisor (task 10.3): it retries dropped Redis connections itself and
+  # Docker restarts it after longer outages. Same .env as the API, so both share one queue and
+  # database; var/ is the host's, so the API serves the telecast audio the worker writes.
+  # Opt in: docker compose --profile worker up -d (db and redis start too, used only if .env points at them).
+  worker:
+    build: .
+    profiles: [worker]
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./var:/app/var
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   pgdata:

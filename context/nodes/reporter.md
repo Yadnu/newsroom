@@ -6,7 +6,7 @@ phase: 1
 code: app/reporter/
 depends_on: [data-model, llm-gateway, archive, standards-desk]
 feeds: [producer, press]
-decisions: [0003, 0010, 0021, 0023, 0026, 0030]
+decisions: [0003, 0010, 0021, 0023, 0026, 0030, 0033]
 ---
 
 # reporter
@@ -26,8 +26,11 @@ Fetches news from the internet, dedupes it, and clusters sources into stories.
   Science (decision 0030); `NewSource.category` carries it to `sources.category`.
 - Scheduled job: `app/worker.py` `WorkerSettings` (ARQ) runs `ingest_job` on a cron every
   `reporter_ingest_every_minutes` (default 15), at startup, unique. The job runs ingest, then
-  embed, then cluster. A missing Voyage key skips the embed step with a warning. Run with `uv run arq app.worker.WorkerSettings`.
-  One-off run: `uv run python -m app.reporter`.
+  embed, then cluster. A missing Voyage key skips the embed step with a warning. Run with `uv run arq app.worker.WorkerSettings`,
+  or supervised with `docker compose --profile worker up -d` (task 10.3). One-off run: `uv run python -m app.reporter`.
+- Worker Redis (task 10.3, decision 0033): `worker_redis_settings(dsn) -> RedisSettings` reconnects and repeats a
+  command after a dropped connection (redis-py `Retry`, 5 tries, 0.5 to 8 s) and waits up to ~1 min for Redis at
+  startup. The API's pool (`app/press/queue.py`) keeps failing fast.
 - `async def embed_pending_sources(limit: int = 5000) -> int`: embed non-retracted sources with a null
   `embedding` (`title + content`, capped at `reporter_embed_max_chars`) through `llm.embed(..., "document")`.
 - `async def cluster_stories(window_hours: int = 24) -> list[Story]`: assign unassigned, embedded sources
@@ -83,7 +86,9 @@ plus DB functions. Spans are `reporter/embed_sources` and `reporter/cluster_stor
 is uncalibrated. `top_stories` and the CLI are built (task 1.6). Live `newsroom stories --refresh`
 (2026-11-18, 7 min with Voyage free-tier pacing): 263 new sources embedded, top 10 all with 2+ sources and up to
 4 outlets (task 1.6 acceptance). Two top stories look like one event (Anthropic IPO) split in two clusters. Tests avoid `numpy.random` because Windows Application Control on the dev box
-blocks its DLL.
+blocks its DLL. Worker resilience (task 10.3): live on 2026-12-04 the compose worker ran against Upstash + Neon
+(16/16 feeds, 52 new sources, 31 stories) and Docker restarted it after a SIGTERM; `tests/test_worker_redis.py`
+drops a fake Redis connection mid-session.
 
 ## Open questions
 
@@ -103,3 +108,4 @@ blocks its DLL.
 - 2026-11-23: ARQ `recheck_job` every 6 h runs the retraction recheck (task 7.2).
 - 2026-11-23: feed thumbnails parsed (`FeedEntry.image_url`, `entry_image()`) and stored as `sources.image_url`; ingest backfills missing ones (task 8.2).
 - 2026-11-26: a category per feed, stored on `sources.category` and backfilled by ingest (task 9.5, decision 0030).
+- 2026-12-04: worker retries dropped Redis connections; compose `worker` service with restart, Dockerfile (task 10.3, decision 0033).
