@@ -100,9 +100,16 @@ async def test_ingest_job_runs_pipeline(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(worker, "embed_pending_sources", embed)
     monkeypatch.setattr(worker, "cluster_stories", cluster)
     monkeypatch.setattr(worker, "fill_summaries", _no_summaries)
+
+    async def backfill() -> int:
+        calls.append("backfill")
+        return 7
+
+    monkeypatch.setattr(worker, "backfill_categories", backfill)
     result = await worker.ingest_job({})
-    assert calls == ["ingest", "embed", "cluster:24"]
+    assert calls == ["ingest", "backfill", "embed", "cluster:24"]
     assert result["ingest"]["new_sources"] == 4
+    assert result["categories_backfilled"] == 7
     assert (result["embedded"], result["stories_touched"]) == (4, 2)
 
 
@@ -120,5 +127,6 @@ async def test_ingest_job_skips_embedding_without_key(monkeypatch: pytest.Monkey
     monkeypatch.setattr(worker, "embed_pending_sources", embed)
     monkeypatch.setattr(worker, "cluster_stories", cluster)
     monkeypatch.setattr(worker, "fill_summaries", _no_summaries)
+    monkeypatch.setattr(worker, "backfill_categories", _no_summaries)
     result = await worker.ingest_job({})
     assert result["embedded"] == 0

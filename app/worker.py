@@ -1,6 +1,6 @@
 """ARQ worker: scheduled jobs. Run with ``uv run arq app.worker.WorkerSettings``.
 
-- ``ingest_job`` every ``reporter_ingest_every_minutes``: ingest, embed, cluster.
+- ``ingest_job`` every ``reporter_ingest_every_minutes``: ingest, category backfill, embed, cluster.
 - ``recheck_job`` every ``reporter_recheck_every_hours`` at minute 30: retraction recheck.
 - ``cleanup_job`` daily at 03:15: telecast audio retention (task 9.1).
 - ``telecast_job``: telecasts queued by the API (task 9.3).
@@ -27,7 +27,7 @@ from app.press import fill_summaries
 from app.press.media import cleanup_media
 from app.press.queue import WORKER_HEALTH_S
 from app.press.telecast import run_telecast
-from app.reporter import cluster_stories, embed_pending_sources, ingest_feeds
+from app.reporter import backfill_categories, cluster_stories, embed_pending_sources, ingest_feeds
 from app.reporter.retract import recheck_sources
 from app.shared import llm
 
@@ -37,6 +37,7 @@ log = get_logger(__name__)
 async def ingest_job(ctx: dict[Any, Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
     """Ingest feeds, embed new sources, cluster them into stories, write Press summaries."""
     result: dict[str, Any] = {"ingest": (await ingest_feeds()).model_dump()}
+    result["categories_backfilled"] = await backfill_categories()  # task 10.4
     try:
         result["embedded"] = await embed_pending_sources()
     except llm.LLMConfigError as e:  # e.g. no Voyage key yet: ingest still counts

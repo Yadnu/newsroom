@@ -214,6 +214,7 @@ async def test_ingest_job_writes_summaries_and_tolerates_a_missing_key(
     monkeypatch.setattr(worker, "ingest_feeds", ingest)
     monkeypatch.setattr(worker, "embed_pending_sources", zero)
     monkeypatch.setattr(worker, "cluster_stories", cluster)
+    monkeypatch.setattr(worker, "backfill_categories", zero)
     monkeypatch.setattr(worker, "fill_summaries", three)
     assert (await worker.ingest_job({}))["summaries"] == 3
     monkeypatch.setattr(worker, "fill_summaries", no_key)
