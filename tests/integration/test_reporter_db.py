@@ -76,3 +76,33 @@ async def test_insert_skips_existing_url_and_hash(db: AsyncEngine) -> None:
     async with db.connect() as conn:
         urls = (await conn.execute(text("SELECT url FROM sources ORDER BY url"))).scalars().all()
     assert urls == ["https://x.test/1", "https://x.test/2", "https://x.test/4"]
+
+
+async def test_backfill_categories_by_single_category_outlet(db: AsyncEngine) -> None:
+    from dataclasses import replace
+
+    from app.config import FeedConfig
+    from app.reporter import backfill_categories
+
+    rows = [
+        replace(_src("https://x.test/a1", "a1"), outlet="A"),
+        replace(_src("https://x.test/a2", "a2"), outlet="A", category="Science"),  # kept
+        replace(_src("https://x.test/m1", "m1"), outlet="Mixed"),
+        replace(_src("https://x.test/z1", "z1"), outlet="Unknown"),
+    ]
+    await insert_new_sources(rows)
+    feeds = [
+        FeedConfig(url="https://a.test/feed", outlet="A", category="AI"),
+        FeedConfig(url="https://m.test/1", outlet="Mixed", category="AI"),
+        FeedConfig(url="https://m.test/2", outlet="Mixed", category="Tech"),
+    ]
+    assert await backfill_categories(feeds) == 1
+    assert await backfill_categories(feeds) == 0  # idempotent
+    async with db.connect() as conn:
+        got = dict((await conn.execute(text("SELECT url, category FROM sources"))).tuples().all())
+    assert got == {
+        "https://x.test/a1": "AI",
+        "https://x.test/a2": "Science",
+        "https://x.test/m1": None,
+        "https://x.test/z1": None,
+    }

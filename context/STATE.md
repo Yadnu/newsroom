@@ -1,14 +1,14 @@
 # STATE
 
-Last updated: 2026-12-04 by: Claude Code
+Last updated: 2026-12-05 by: Claude Code
 
 ## Current phase
 
-Phase 10: hardening. Phases 0 to 9 are complete.
+Phase 10: hardening, all tasks done. Phases 0 to 10 are complete.
 
 ## Active task
 
-10.4 backfill categories for older sources by single-category outlet.
+None. The next phase is not planned yet.
 
 ## Tasks
 
@@ -79,7 +79,7 @@ Phase 10: hardening. Phases 0 to 9 are complete.
 - [x] 10.1 fix the flaky push-to-talk route test teardown (caller)
 - [x] 10.2 rate limit telecast questions per reader (press, web)
 - [x] 10.3 worker survives dropped Redis connections (retry config, compose `worker` service)
-- [ ] 10.4 backfill categories for older sources by single-category outlet (reporter)
+- [x] 10.4 backfill categories for older sources by single-category outlet (reporter)
 
 ## Open questions (defaults in use until answered)
 
@@ -107,6 +107,6 @@ Phase 10: hardening. Phases 0 to 9 are complete.
 ## Handoff
 
 - Who worked last: Claude Code
-- Done: 10.3. `app/worker.py` `worker_redis_settings()`: redis-py `Retry` (5 tries, 0.5 to 8 s) reconnects and repeats a command after a dropped connection; startup waits ~1 min for Redis. The API pool stays fail-fast. `Dockerfile` + `docker/worker-entrypoint.sh` (localhost URLs -> host.docker.internal) + compose `worker` service (`--profile worker`, `restart: unless-stopped`, `.env`, host `var/`). Decision 0033. Verified live against Upstash + Neon, and a SIGTERM was restarted by Docker. Branch `phase10/worker-redis` off main.
-- Open: a worker run on the host (`uv run arq`) retries but has no supervisor. TestClient still leaves some Pipecat tasks mid-cleanup at loop close. Question caps are per API process and untried live. Older stories without a category show under All only (10.4). `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live.
-- Next: 10.4 (backfill categories for older sources by single-category outlet, reporter).
+- Done: 10.4. `app/reporter/backfill.py` `backfill_categories()` sets NULL `sources.category` from the outlet when all its feeds name one category (Ars Technica, Tech + AI, skipped); runs in `ingest_job` after ingest, never overwrites. Decision 0034. Rolled-back live dry run: 451 of 473 NULL rows would be set. Branch `phase10/category-backfill` off main.
+- Open: a worker run on the host (`uv run arq`) retries but has no supervisor. TestClient still leaves some Pipecat tasks mid-cleanup at loop close. Question caps are per API process and untried live. The integration test for the backfill runs in CI only (no local Postgres); the live backfill happens on the next worker ingest. Ars Technica and live-search sources from before 9.5 stay uncategorised. `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live.
+- Next: no task queued. Plan the next phase (candidates are in Open above).

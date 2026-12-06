@@ -320,3 +320,21 @@ async def test_recheck_job_reports_new_retractions(monkeypatch: pytest.MonkeyPat
         "unreachable": 1,
         "retracted": [str(new)],
     }
+
+
+def test_single_category_outlets_skips_mixed_outlets() -> None:
+    from app.config import DEFAULT_FEEDS
+    from app.reporter.backfill import single_category_outlets
+
+    feeds = [
+        FeedConfig(url="https://a.test/1", outlet="A", category="AI"),
+        FeedConfig(url="https://a.test/2", outlet="A", category="AI"),
+        FeedConfig(url="https://b.test/1", outlet="B", category="Tech"),
+        FeedConfig(url="https://b.test/2", outlet="B", category="AI"),
+        FeedConfig(url="https://c.test/1", outlet="C", category="Business"),
+    ]
+    assert single_category_outlets(feeds) == {"A": "AI", "C": "Business"}
+    defaults = single_category_outlets(DEFAULT_FEEDS)
+    assert "Ars Technica" not in defaults  # Tech and AI feeds
+    assert defaults["Bloomberg"] == "Business"
+    assert len(defaults) == 14
