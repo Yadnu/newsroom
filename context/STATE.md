@@ -1,6 +1,6 @@
 # STATE
 
-Last updated: 2026-12-05 by: Claude Code
+Last updated: 2026-12-09 by: Claude Code
 
 ## Current phase
 
@@ -80,6 +80,7 @@ None. The next phase is not planned yet.
 - [x] 10.2 rate limit telecast questions per reader (press, web)
 - [x] 10.3 worker survives dropped Redis connections (retry config, compose `worker` service)
 - [x] 10.4 backfill categories for older sources by single-category outlet (reporter)
+- [x] 10.5 unit tests never reach the `.env` database; fix the rate-limit test race (tests: anchor, press)
 
 ## Open questions (defaults in use until answered)
 
@@ -107,6 +108,6 @@ None. The next phase is not planned yet.
 ## Handoff
 
 - Who worked last: Claude Code
-- Done: 10.4. `app/reporter/backfill.py` `backfill_categories()` sets NULL `sources.category` from the outlet when all its feeds name one category (Ars Technica, Tech + AI, skipped); runs in `ingest_job` after ingest, never overwrites. Decision 0034. Rolled-back live dry run: 451 of 473 NULL rows would be set. Branch `phase10/category-backfill` off main.
-- Open: a worker run on the host (`uv run arq`) retries but has no supervisor. TestClient still leaves some Pipecat tasks mid-cleanup at loop close. Question caps are per API process and untried live. The integration test for the backfill runs in CI only (no local Postgres); the live backfill happens on the next worker ingest. Ars Technica and live-search sources from before 9.5 stay uncategorised. `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live.
+- Done: 10.5. `test_push_to_talk_gives_interim_then_classified_question` ran the real answer loop and opened a connection to the `.env` database (a remote Postgres) on every local run; the `mic` fixture now stubs the answerer. New autouse `no_app_database` fixture in `tests/conftest.py` points non-integration tests at an unresolvable `NEWSROOM_DATABASE_URL`, so a missed stub fails on DNS, never on a real DB. Fixed a race in `test_over_the_cap_a_typed_question_is_refused_and_not_heard` (ask landed in the busy gap after `answering`). Branch `phase10/unit-db-guard` off main.
+- Open: a worker run on the host (`uv run arq`) retries but has no supervisor. TestClient still leaves some Pipecat tasks mid-cleanup at loop close. Question caps are per API process and untried live. The backfill integration test runs in CI only (no local Postgres). Ars Technica and live-search sources from before 9.5 stay uncategorised. `sensitive_single` 3/6 and one `unattributed` miss. Live search waits for Tavily/Firecrawl keys. Langfuse untested live.
 - Next: no task queued. Plan the next phase (candidates are in Open above).

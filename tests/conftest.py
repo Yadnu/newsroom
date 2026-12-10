@@ -25,6 +25,30 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
 
+NO_DATABASE_URL = "postgresql+asyncpg://unit-tests-have-no-database.invalid:5432/none"
+
+
+@pytest.fixture(autouse=True)
+def no_app_database(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Unit tests never reach the database in ``.env``: an unstubbed DB call fails on an
+    unresolvable host instead of opening a connection to the real one (task 10.5). Integration
+    tests point the app at ``NEWSROOM_TEST_DATABASE_URL`` themselves."""
+    if request.node.get_closest_marker("integration"):
+        yield
+        return
+    from app.config import get_settings
+    from app.db.session import get_engine
+
+    monkeypatch.setenv("NEWSROOM_DATABASE_URL", NO_DATABASE_URL)
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+    yield
+    get_engine.cache_clear()
+    get_settings.cache_clear()
+
+
 @pytest.fixture(autouse=True)
 def trace_sink() -> Iterator[MemorySink]:
     """Every test gets a fresh in-memory trace sink, so nothing tries to reach Postgres."""

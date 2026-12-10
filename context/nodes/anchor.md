@@ -69,3 +69,4 @@ replaying line 0. Not yet: Cartesia cost accounting, word-level timestamps, the 
 - 2026-11-19: WebSocket carries Caller mic audio; pipeline shutdown is cancellation-safe (task 5.1).
 - 2026-11-19: answers spoken as interjections between briefing lines (task 5.3).
 - 2026-11-23: per-word audio timings from the TTS, stored in `script_lines.audio_words` (task 8.4, decision 0028).
+- 2026-12-09: route tests stub the answer loop, so an allowed question no longer opens a connection to the `.env` database (task 10.5).
