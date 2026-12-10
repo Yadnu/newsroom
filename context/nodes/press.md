@@ -112,3 +112,4 @@ Question caps (task 10.2) are covered by limiter unit tests and WebSocket tests 
 - 2026-11-26: story categories by majority of live sources, `?category=` filter, `GET /press/categories` (task 9.5, decision 0030).
 - 2026-11-27: typed and spoken questions during a telecast, voiced answers under `media/answers/` (task 9.6, decision 0031).
 - 2026-12-03: per-reader question caps, `caller_error` `rate_limited` (task 10.2, decision 0032).
+- 2026-12-09: the over-the-cap test waits out the busy gap after `answering` instead of racing it (task 10.5).

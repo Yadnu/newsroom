@@ -422,8 +422,13 @@ def test_over_the_cap_a_typed_question_is_refused_and_not_heard(ws_wired: dict[s
         ws.send_text(json.dumps({"type": "ask", "text": "   "}))  # empty: not counted
         ws.send_text(json.dumps({"type": "ask", "text": "When does Nova ship?"}))
         _events_until(ws, {"answering"})
-        ws.send_text(json.dumps({"type": "ask", "text": "And who makes it?"}))
-        e = json.loads(ws.receive_text())
+        # "answering" is sent from inside the answer task, which ends a moment later; a question
+        # in that gap is refused as busy (and not counted), so ask until the server is idle.
+        while True:
+            ws.send_text(json.dumps({"type": "ask", "text": "And who makes it?"}))
+            e = json.loads(ws.receive_text())
+            if e.get("message") != "one question at a time":
+                break
     assert e["type"] == "caller_error" and e["code"] == "rate_limited"
     assert 1 <= e["retry_after_s"] <= 60 and str(e["retry_after_s"]) in e["message"]
     assert ws_wired["asked"] == [("When does Nova ship?", STORY)]

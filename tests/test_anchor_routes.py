@@ -154,6 +154,18 @@ def mic(wired: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, Any
         )
 
     monkeypatch.setattr(listen_mod, "screen_caller", screen)
+    from app.producer import answer as answer_mod
+
+    async def answerer(q: Any, s: ClearedScript) -> Any:
+        """Answer from no sources, so an allowed question never reaches the database."""
+        line = ClearedLine(uuid4(), story, 1000, "Nothing more yet.", ())
+        cleared = ClearedScript._issue(_CLEARANCE, s.briefing_id, (line,), ())
+        return answer_mod.AnswerResult(cleared, True, 0)
+
+    async def handle(q: Any, s: ClearedScript, session: Any) -> None:
+        await answer_mod.handle_question(q, s, session, answerer=answerer)
+
+    monkeypatch.setattr(routes, "handle_question", handle)
     wired["settings"] = SETTINGS.model_copy(update={"anchor_send_ahead_ms": 0})  # real-time pace
     return seen
 
